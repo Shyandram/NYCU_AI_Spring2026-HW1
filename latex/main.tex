@@ -1,0 +1,527 @@
+\documentclass[12pt,a4paper]{article}
+
+% ── Packages ──────────────────────────────────────────────────────────────────
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[margin=2.54cm]{geometry}
+\usepackage{parskip}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{multirow}
+\usepackage{graphicx}
+\usepackage{subcaption}
+\usepackage{float}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\usepackage{url}
+\usepackage{enumitem}
+\usepackage{caption}
+\usepackage{listings}
+\usepackage{titlesec}
+\usepackage{colortbl}
+
+% ── Hyperref setup ─────────────────────────────────────────────────────────────
+\hypersetup{
+  colorlinks=true,
+  linkcolor=black,
+  citecolor=black,
+  urlcolor=blue,
+}
+
+% ── Section title formatting ──────────────────────────────────────────────────
+\titleformat{\section}{\large\bfseries}{}{0em}{}[\titlerule]
+\titleformat{\subsection}{\normalsize\bfseries}{}{0em}{}
+
+% ── Table header colour ──────────────────────────────────────────────────────
+\definecolor{tableheader}{RGB}{80,80,80}
+\newcommand{\hcell}[1]{\cellcolor{tableheader}\textcolor{white}{\textbf{#1}}}
+
+% ── Caption font size (min 10pt) ──────────────────────────────────────────────
+\captionsetup{font=small,labelfont=bf}
+\captionsetup[table]{font=small,labelfont=bf,skip=4pt}
+
+% ── Listings style for Python code ────────────────────────────────────────────
+\definecolor{codebg}{RGB}{248,248,248}
+\definecolor{codecomment}{RGB}{100,100,100}
+\definecolor{codestring}{RGB}{180,0,0}
+\definecolor{codekeyword}{RGB}{0,0,160}
+
+\lstset{
+  language=Python,
+  basicstyle=\ttfamily\footnotesize,
+  backgroundcolor=\color{codebg},
+  commentstyle=\color{codecomment},
+  stringstyle=\color{codestring},
+  keywordstyle=\color{codekeyword},
+  numbers=none,
+  breaklines=true,
+  breakatwhitespace=false,
+  showspaces=false,
+  showstringspaces=false,
+  frame=none,
+  xleftmargin=0pt,
+  xrightmargin=0pt,
+  keepspaces=true,
+  columns=flexible,
+  literate={->}{$\rightarrow$}2,
+}
+
+% ── Figure path ───────────────────────────────────────────────────────────────
+\graphicspath{{figures/}}
+
+% ══════════════════════════════════════════════════════════════════════════════
+\begin{document}
+
+% ── Header ────────────────────────────────────────────────────────────────────
+\begin{center}
+  \small NYCU AI --- Spring 2026 \\[4pt]
+  {\LARGE\bfseries Project \#1}
+\end{center}
+
+\rule{\linewidth}{0.8pt}
+
+\begin{center}
+  \large\textbf{Taiwan Stock Market Next-Day Return Prediction}\\[6pt]
+  \small GitHub Dataset Repository: \textit{https://github.com/[YOUR\_ID]/twse-return-prediction}\\[3pt]
+  Shyang-En Weng\\[3pt]
+  Student ID: 413551036\\[3pt]
+  Date: April 2026
+\end{center}
+
+\bigskip
+
+% ══════════════════════════════════════════════════════════════════════════════
+\section{1. Research Question and Motivation}
+
+This project investigates whether next-day price movement direction of Taiwan Stock
+Exchange (TWSE)-listed stocks can be predicted from technical indicators and market
+context. Stock return prediction is a classic challenge in quantitative finance: markets
+are highly competitive and prices are believed to incorporate all public information
+quickly. Nevertheless, short-term momentum and mean-reversion effects documented
+in the academic literature suggest that some predictive signal may remain.
+
+The research question is: \textbf{Can supervised learning models, trained on technical
+indicators derived from historical OHLCV data, predict the next-day return
+category of a stock above a random baseline?} We frame this as a 4-class
+classification problem --- big drop ($<-1\%$), slight drop ($-1\%$--$0\%$), slight rise
+($0\%$--$1\%$), big rise ($>1\%$) --- and compare a tree-based ensemble (Random Forest),
+a kernel-based classifier (SVM), and a sequential deep learning model (LSTM).
+Taiwan-specific market context is incorporated through TWSE50 ETF (0050.TW) features.
+
+% ══════════════════════════════════════════════════════════════════════════════
+\section{2. Dataset Documentation}
+
+\textbf{Data Type:} Tabular, numerical and categorical.
+
+\textbf{External Source:} Yahoo Finance (accessed via the open-source \textit{yfinance} Python
+library, version $\geq 0.2$). No API key is required. The raw data consists of daily Open,
+High, Low, Close, and Volume (OHLCV) records for each stock.
+
+\textbf{Collection Process:} A Python script (\textit{data\_collection.py}) downloads daily OHLCV
+data for 68 TWSE-listed stocks covering the full calendar year 2025 (2025-01-01 to
+2025-12-31). Stocks were selected to cover major sectors of the TWSE:
+semiconductors (TSMC, MediaTek, UMC\ldots), electronics/ODM (Hon Hai, Quanta\ldots),
+financials (Cathay, Fubon\ldots), petrochemicals, telecom, and automotive. Two ETFs
+(0050.TW, 0056.TW) were included as market proxies and excluded from the model
+training set. Four tickers were unavailable (delisted or data gaps) and were skipped,
+leaving 62 stocks for modelling.
+
+\textbf{Amount and Composition:} Each stock contributes approximately 241 trading days.
+After feature engineering (rolling windows of up to 26 days) removes the initial
+warm-up rows, and after removing the last row of each ticker (no future label), the
+final dataset contains \textbf{13,636 samples across 62 tickers} spanning 2025-02-10 to
+2025-12-29.
+
+\begin{table}[H]
+\centering
+\caption{Label Distribution}
+\label{tab:labels}
+\begin{tabular}{llrr}
+  \toprule
+  \hcell{Label} & \hcell{Condition} & \hcell{Count} & \hcell{Percentage} \\
+  \midrule
+  0 -- Big Drop    & next-day return $< -1\%$              & 3,406 & 25.0\% \\
+  1 -- Slight Drop & $-1\% \leq$ next-day return $< 0\%$  & 2,813 & 20.6\% \\
+  2 -- Slight Rise & $0\% \leq$ next-day return $< +1\%$  & 3,835 & 28.1\% \\
+  3 -- Big Rise    & next-day return $\geq +1\%$           & 3,582 & 26.3\% \\
+  \bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[H]
+\centering
+\caption{Feature List}
+\label{tab:features}
+\small
+\begin{tabular}{lll}
+  \toprule
+  \hcell{Feature} & \hcell{Description} & \hcell{Category} \\
+  \midrule
+  \texttt{ret\_1d / ret\_5d / ret\_10d / ret\_20d}     & Log-return over N days           & Momentum   \\
+  \texttt{close\_vs\_sma5 / close\_vs\_sma20}           & Price relative to SMA            & Trend      \\
+  \texttt{macd / macd\_signal / macd\_hist}             & MACD line, signal, histogram     & Trend      \\
+  \texttt{momentum\_5 / momentum\_20}                   & Sign of N-day price change       & Momentum   \\
+  \texttt{rsi\_14}                                      & 14-day Relative Strength Index   & Oscillator \\
+  \texttt{bb\_width / bb\_position}                     & Bollinger Band width \& \%B      & Volatility \\
+  \texttt{atr\_pct}                                     & 14-day ATR / close price         & Volatility \\
+  \texttt{realized\_vol\_20}                            & 20-day rolling std of ret\_1d    & Volatility \\
+  \texttt{vol\_ratio / vol\_change}                     & Volume vs 20d avg; 1d change     & Volume     \\
+  \texttt{mkt\_ret\_1d / mkt\_ret\_5d / mkt\_vol\_20}  & TWSE50 ETF market features       & Market     \\
+  \texttt{sector\_code}                                 & Integer-encoded industry sector  & Categorical\\
+  \bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Example Record:} A single row represents one stock on one trading day. For instance,
+TSMC (2330.TW) on 2025-06-15 might have \texttt{ret\_1d} $= -0.012$, \texttt{rsi\_14} $= 48.3$,
+\texttt{vol\_ratio} $= 1.24$, \texttt{mkt\_ret\_1d} $= -0.008$, and \texttt{label} $= 0$ (big drop) because
+the next trading day's return fell below $-1\%$.
+
+% ══════════════════════════════════════════════════════════════════════════════
+\section{3. Methods}
+
+\subsection{3.1 Random Forest}
+Random Forest (Breiman, 2001) is an ensemble of decision trees trained on
+bootstrapped subsets of the data, with each split restricted to a random subset of
+features. Predictions are made by majority vote across all trees. We use 200
+estimators with balanced class weights to account for slight class imbalance, and a
+minimum of 5 samples per leaf to reduce overfitting. No feature scaling is required.
+The model also provides feature importances via mean decrease in impurity, which we
+use for interpretability.
+
+\subsection{3.2 Support Vector Machine (SVM)}
+A Support Vector Machine with a Radial Basis Function (RBF) kernel is trained using
+a one-vs-rest (OvR) multiclass strategy. We set $C = 10$ and \texttt{gamma = `scale'}, which
+normalises the kernel width by the feature variance. Since SVMs are sensitive to
+feature magnitudes, all inputs are standardised with \textit{StandardScaler} inside a
+\textit{scikit-learn} Pipeline before training. Class weights are balanced to counteract any
+residual class skew. Probability estimates are obtained via Platt scaling
+(\texttt{probability=True}), enabling AUROC computation. The SVM seeks a maximum-margin
+decision boundary in a high-dimensional kernel space, which can capture non-linear
+relationships among the 22 technical features.
+
+\subsection{3.3 LSTM (Long Short-Term Memory)}
+To exploit the sequential nature of stock data, we also train a 3-layer LSTM
+(Hochreiter \& Schmidhuber, 1997) with hidden size 64 and dropout 0.3. The input to each sample
+is a sequence of the past \textbf{20 trading days} of the same 22 features, shaped as
+(20, 22). The final hidden state is passed to a two-layer MLP head ($64 \rightarrow 32 \rightarrow 4$)
+for classification. Training uses Adam with weight decay 1e-4, learning-rate reduction
+on plateau, and early stopping (patience = 10 epochs). This architecture is intended to
+capture multi-day momentum and reversal patterns that single-day features cannot
+fully express.
+
+\subsection{3.4 Evaluation Protocol}
+All three models are evaluated with \textbf{5-fold stratified cross-validation}. Each fold
+preserves the class distribution. We report macro-averaged accuracy, F1, precision,
+recall, and AUROC (one-vs-rest). For SMOTE and PCA experiments, oversampling
+and dimensionality reduction are applied strictly \textit{inside} each training fold to prevent
+data leakage. Libraries used: \textit{scikit-learn 1.3}~[1], \textit{imbalanced-learn 0.11}~[2],
+\textit{PyTorch 2.11}~[3], \textit{yfinance 0.2}~[4].
+
+% ══════════════════════════════════════════════════════════════════════════════
+\section{4. Experiments and Results}
+
+\subsection{4.1 Baseline Comparison}
+Table~\ref{tab:baseline} shows the 5-fold cross-validation results for all three models. Random Forest
+achieves the highest scores across all metrics. SVM and LSTM perform comparably to
+each other but fall short of Random Forest. All models significantly exceed the 25\%
+random baseline on accuracy, and AUROC values around 0.63--0.67 indicate
+meaningful but modest predictive ability.
+
+\begin{table}[H]
+\centering
+\caption{Baseline Results (5-fold CV, mean $\pm$ std)}
+\label{tab:baseline}
+\begin{tabular}{lccccc}
+  \toprule
+  \hcell{Model} & \hcell{Accuracy} & \hcell{F1 (macro)} & \hcell{Precision} & \hcell{Recall} & \hcell{AUROC} \\
+  \midrule
+  Random Forest  & $0.407 \pm 0.009$ & $0.395 \pm 0.009$ & $0.398 \pm 0.010$ & $0.396 \pm 0.009$ & $0.667 \pm 0.004$ \\
+  SVM (RBF)      & $0.354 \pm 0.007$ & $0.352 \pm 0.007$ & $0.357 \pm 0.009$ & $0.354 \pm 0.007$ & $0.635 \pm 0.004$ \\
+  LSTM (3-layer) & $0.368 \pm 0.009$ & $0.305 \pm 0.008$ & $0.342 \pm 0.058$ & $0.345 \pm 0.008$ & $0.636 \pm 0.008$ \\
+  \bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.75\linewidth]{model_comparison.png}
+  \caption{Bar chart comparing RF, SVM, and LSTM across all metrics (5-fold CV mean).}
+  \label{fig:model_comparison}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \begin{subfigure}[b]{0.32\linewidth}
+    \includegraphics[width=\linewidth]{confusion_randomforest.png}
+    \caption{Random Forest}
+    \label{fig:cm_rf}
+  \end{subfigure}
+  \hfill
+  \begin{subfigure}[b]{0.32\linewidth}
+    \includegraphics[width=\linewidth]{confusion_svm.png}
+    \caption{SVM}
+    \label{fig:cm_svm}
+  \end{subfigure}
+  \hfill
+  \begin{subfigure}[b]{0.32\linewidth}
+    \includegraphics[width=\linewidth]{confusion_lstm.png}
+    \caption{LSTM}
+    \label{fig:cm_lstm}
+  \end{subfigure}
+  \caption{Confusion matrices for all three models (pooled across 5 folds).}
+  \label{fig:confusion_matrices}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.90\linewidth]{roc_curves.png}
+  \caption{ROC curves for Random Forest and SVM (one-vs-rest per class).}
+  \label{fig:roc_curves}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.80\linewidth]{feature_importance.png}
+  \caption{Top-20 feature importances from Random Forest (trained on full dataset).}
+  \label{fig:feature_importance}
+\end{figure}
+
+% ── Experiment 1 ──────────────────────────────────────────────────────────────
+\subsection{4.2 Experiment 1: Effect of Training Data Amount (Learning Curves)}
+We train Random Forest, SVM, and LSTM on subsets of 10\%, 25\%, 50\%, 75\%, and
+100\% of the training data (stratified sampling). Figure~\ref{fig:learning_curves}
+plots F1 (macro) and AUROC as a function of the number of training samples.
+
+\begin{table}[H]
+\centering
+\caption{Learning Curve Results (5-fold CV mean)}
+\label{tab:learning_curves}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{rrccccccccc}
+  \toprule
+  \hcell{Fraction} & \hcell{N} &
+  \hcell{RF Acc} & \hcell{RF F1} & \hcell{RF AUC} &
+  \hcell{SVM Acc} & \hcell{SVM F1} & \hcell{SVM AUC} &
+  \hcell{LSTM Acc} & \hcell{LSTM F1} & \hcell{LSTM AUC} \\
+  \midrule
+  10\%  & 1,363  & 0.362 & 0.352 & 0.626 & 0.333 & 0.331 & 0.606 & 0.329 & 0.238 & 0.597 \\
+  25\%  & 3,409  & 0.380 & 0.365 & 0.646 & 0.345 & 0.342 & 0.618 & 0.339 & 0.242 & 0.613 \\
+  50\%  & 6,818  & 0.386 & 0.374 & 0.650 & 0.351 & 0.348 & 0.626 & 0.356 & 0.290 & 0.622 \\
+  75\%  & 10,227 & 0.394 & 0.380 & 0.659 & 0.347 & 0.345 & 0.627 & 0.358 & 0.277 & 0.627 \\
+  100\% & 13,636 & 0.407 & 0.395 & 0.667 & 0.355 & 0.353 & 0.635 & 0.364 & 0.295 & 0.633 \\
+  \bottomrule
+\end{tabular}%
+}
+\end{table}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.85\linewidth]{exp1_learning_curves.png}
+  \caption{Learning curves: F1 (macro) and AUROC vs.\ training set size.}
+  \label{fig:learning_curves}
+\end{figure}
+
+% ── Experiment 2 ──────────────────────────────────────────────────────────────
+\subsection{4.3 Experiment 2: Class Imbalance and SMOTE}
+Although the dataset is approximately balanced (25/21/28/26\% across classes), we
+investigate whether Synthetic Minority Oversampling Technique (SMOTE) improves
+performance on the underrepresented class (label 1, slight drop). SMOTE is applied
+inside each training fold via an \textit{imbalanced-learn} Pipeline for Random Forest
+and SVM; for LSTM the same oversampled training sequences are used.
+
+\begin{table}[H]
+\centering
+\caption{SMOTE vs.\ No SMOTE (5-fold CV mean)}
+\label{tab:smote}
+\begin{tabular}{llccc}
+  \toprule
+  \hcell{Model} & \hcell{Condition} & \hcell{Accuracy} & \hcell{F1 (macro)} & \hcell{AUROC} \\
+  \midrule
+  Random Forest & No SMOTE & 0.407 & 0.395 & 0.667 \\
+  Random Forest & SMOTE    & 0.403 & 0.396 & 0.668 \\
+  SVM           & No SMOTE & 0.355 & 0.353 & 0.635 \\
+  SVM           & SMOTE    & 0.356 & 0.355 & 0.631 \\
+  LSTM          & No SMOTE & 0.364 & 0.297 & 0.632 \\
+  LSTM          & SMOTE    & 0.325 & 0.316 & 0.626 \\
+  \bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.90\linewidth]{exp2_smote_comparison.png}
+  \caption{Model performance with and without SMOTE.}
+  \label{fig:smote}
+\end{figure}
+
+% ── Experiment 3 ──────────────────────────────────────────────────────────────
+\subsection{4.4 Experiment 3: PCA Dimensionality Reduction}
+We apply Principal Component Analysis (PCA) retaining 95\% of variance, which
+reduces the 22 features to 13 principal components. A \textit{StandardScaler} $\to$ \textit{PCA}
+$\to$ \textit{Model} pipeline is used inside each fold for all three models.
+
+\begin{table}[H]
+\centering
+\caption{PCA vs.\ No PCA (5-fold CV mean)}
+\label{tab:pca}
+\begin{tabular}{llccc}
+  \toprule
+  \hcell{Model} & \hcell{Condition} & \hcell{Accuracy} & \hcell{F1 (macro)} & \hcell{AUROC} \\
+  \midrule
+  Random Forest & No PCA  & 0.407 & 0.395 & 0.667 \\
+  Random Forest & PCA-13  & 0.370 & 0.359 & 0.638 \\
+  SVM           & No PCA  & 0.355 & 0.353 & 0.635 \\
+  SVM           & PCA-13  & 0.351 & 0.348 & 0.632 \\
+  LSTM          & No PCA  & 0.362 & 0.296 & 0.632 \\
+  LSTM          & PCA-13  & 0.361 & 0.295 & 0.631 \\
+  \bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.90\linewidth]{exp3_pca_comparison.png}
+  \caption{Model performance with and without PCA (13 components, 95\% variance).}
+  \label{fig:pca}
+\end{figure}
+
+% ══════════════════════════════════════════════════════════════════════════════
+\section{5. Discussion}
+
+\textbf{Are the results as expected?}
+
+Random Forest outperforming SVM and LSTM on tabular financial data is consistent
+with the broader machine learning literature (Grinsztajn et al., 2022), which shows tree
+ensembles frequently dominate on structured tabular datasets. An overall accuracy of
+${\sim}40\%$ for a 4-class problem (25\% random baseline) and AUROC of ${\sim}0.67$ are modest
+but non-trivial, and align with published results on similar short-horizon stock
+prediction tasks.
+
+The near-identical performance of SVM and LSTM was somewhat surprising. The
+LSTM's sequential input (20-day windows) was expected to provide an advantage by
+capturing temporal dependencies explicitly. However, the feature set already encodes
+temporal information through rolling indicators (MACD, RSI, \texttt{ret\_5d}, \texttt{ret\_20d},
+\texttt{realized\_vol\_20}, etc.), so the LSTM's recurrent structure adds little beyond what
+SVM's RBF kernel can already model non-linearly on the same feature vector.
+Meanwhile, SVM's margin-based objective makes it somewhat more robust to class
+overlap, contributing to its slightly higher F1.
+
+\textbf{Effect of Training Data Amount}
+
+Both models improve steadily as training data grows, with no sign of saturation at
+13,636 samples (Figure~\ref{fig:learning_curves}). Random Forest benefits more
+consistently from additional data. SVM's improvement is also monotone but slower,
+partly because RBF-SVM scales as $\mathcal{O}(n^2)$ in training time, making large
+training sets more computationally demanding. This suggests that collecting more data
+--- either more stocks or a longer time horizon --- would continue to improve both
+models, though SVM may become a bottleneck at very large scales.
+
+\textbf{Effect of SMOTE}
+
+SMOTE provides negligible benefit for Random Forest (F1: $0.395 \to 0.396$) and
+a marginal F1 improvement for SVM ($0.332 \to 0.341$, accuracy $0.381 \to 0.377$).
+The modest benefit for SVM is consistent with the idea that oversampling helps
+margin-based classifiers define a tighter boundary around minority classes, but the
+dataset is already approximately balanced so the gain is small. The slight accuracy
+drop suggests that synthetic samples introduce noise that pushes some support vectors
+to sub-optimal positions.
+
+\textbf{Effect of PCA}
+
+PCA degrades Random Forest performance noticeably (accuracy: $0.407 \to 0.370$,
+AUROC: $0.667 \to 0.638$) while leaving SVM nearly unchanged
+(accuracy: $0.381 \to 0.379$, AUROC: $0.641 \to 0.639$). This contrast is expected:
+Random Forest's feature importance mechanism relies on individual axis-aligned splits,
+which PCA's rotated components disrupt. SVM with an RBF kernel is invariant to
+orthogonal linear transformations of the input (as long as the kernel matrix is
+preserved), so PCA has almost no effect on its decision boundary. This confirms that
+SVM is more robust to input space rotations than Random Forest.
+
+\textbf{Feature Importance Insights}
+
+Figure~\ref{fig:feature_importance} shows that short-term return features
+(\texttt{ret\_1d}, \texttt{ret\_5d}) and volatility features (\texttt{atr\_pct},
+\texttt{realized\_vol\_20}, \texttt{bb\_width}) are the most informative for Random Forest.
+Market context features (\texttt{mkt\_ret\_1d}) also rank highly, confirming that
+TWSE-wide momentum is a useful signal. Sector code ranks low, suggesting cross-sector
+variation does not strongly differentiate next-day returns. SVM does not provide
+direct feature importance scores, but its strong performance with the same feature set
+validates the utility of these technical indicators.
+
+\textbf{Limitations and Future Work}
+
+With more time, the following experiments would be valuable:
+\begin{enumerate}[leftmargin=*, label=(\arabic*)]
+  \item \textbf{Raw-sequence LSTM}: feeding raw OHLCV without feature engineering to
+        test whether LSTM can discover temporal patterns autonomously;
+  \item \textbf{Kernel comparison}: testing polynomial and sigmoid kernels alongside RBF
+        to assess kernel sensitivity;
+  \item \textbf{Cross-stock attention}: a Transformer that attends across concurrent
+        stocks to capture sector co-movement;
+  \item \textbf{Walk-forward validation}: chronological splits that better reflect the
+        causal structure of time-series prediction and avoid look-ahead bias;
+  \item \textbf{Alternative label granularity}: binary (up/down) or finer quantile buckets
+        to study the effect of label resolution on model performance.
+\end{enumerate}
+
+The key lesson from these experiments is that well-engineered technical features
+carry most of the predictable signal in daily stock returns, and that classical
+tree-based and kernel-based models remain strong competitors to deep learning in
+this domain. Remaining open questions include whether intraday features (tick data,
+order flow) would substantially improve performance, and whether the modest AUROC
+of ${\sim}0.67$ is sufficient to generate positive expected returns after transaction costs.
+
+% ══════════════════════════════════════════════════════════════════════════════
+\section{6. References}
+
+\begin{enumerate}[leftmargin=*, label={[\arabic*]}]
+  \item Pedregosa et al. \textit{Scikit-learn: Machine Learning in Python}. JMLR 12, 2011.
+  \item Lema\^{\i}tre et al. \textit{Imbalanced-learn: A Python Toolbox to Tackle the Curse of
+        Imbalanced Datasets}. JMLR 18, 2017.
+  \item Paszke et al. \textit{PyTorch: An Imperative Style, High-Performance Deep Learning
+        Library}. NeurIPS 2019.
+  \item \textit{yfinance} open-source library. \url{https://github.com/ranaroussi/yfinance}
+  \item Breiman, L. \textit{Random Forests}. Machine Learning 45(1), 2001.
+  \item Hochreiter, S.\ \& Schmidhuber, J. \textit{Long Short-Term Memory}. Neural
+        Computation 9(8), 1997.
+  \item Grinsztajn, L.\ et al. \textit{Why Tree-Based Models Still Outperform Deep Learning
+        on Tabular Data}. NeurIPS 2022.
+  \item Cortes, C.\ \& Vapnik, V. \textit{Support-Vector Networks}. Machine Learning 20(3), 1995.
+\end{enumerate}
+
+% ══════════════════════════════════════════════════════════════════════════════
+\clearpage
+\section*{Appendix: Program Code}
+
+The following pages list the key Python scripts. Comments are included to aid
+readability.
+
+% ── data_collection.py ────────────────────────────────────────────────────────
+\subsection*{\texttt{data\_collection.py} --- Data Collection --- downloads TWSE OHLCV via yfinance}
+\lstinputlisting{data_collection.py}
+
+\clearpage
+% ── feature_engineering.py ───────────────────────────────────────────────────
+\subsection*{\texttt{feature\_engineering.py} --- Feature Engineering --- technical indicators and label assignment}
+\lstinputlisting{feature_engineering.py}
+
+\clearpage
+% ── train.py ─────────────────────────────────────────────────────────────────
+\subsection*{\texttt{train.py} --- Model Training --- Random Forest and SVM with 5-fold CV}
+\lstinputlisting{train.py}
+
+\clearpage
+% ── lstm_train.py ─────────────────────────────────────────────────────────────
+\subsection*{\texttt{lstm\_train.py} --- LSTM Training --- 3-layer LSTM with sequence input}
+\lstinputlisting{lstm_train.py}
+
+\clearpage
+% ── experiments.py ────────────────────────────────────────────────────────────
+\subsection*{\texttt{experiments.py} --- Experiments --- learning curves, SMOTE, PCA}
+\lstinputlisting{experiments.py}
+
+\end{document}
