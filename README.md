@@ -1,6 +1,6 @@
 # AI HW1 — Taiwan Stock Market Next-Day Return Prediction
 
-**NYCU AI Capstone, Spring 2026**
+**NYCU AI, Spring 2026**
 **Author:** Shyang-En Weng (413551036)
 
 ## Overview
